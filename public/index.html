@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Deploy Watch — live GitHub Actions &amp; Gitea deploys</title>
+<meta name="description" content="Live dashboard of your GitHub Actions and Gitea / Forgejo Actions deploys: what is running now, what failed, with alerts.">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0d1117">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3;
+    --muted: #8b949e; --green: #3fb950; --red: #f85149; --amber: #d29922;
+    --accent: #009fac;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px; }
+  a { color: inherit; text-decoration: none; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+  #gate { max-width: 380px; margin: 18vh auto 0; text-align: center; }
+  #gate h1 { font-size: 20px; margin-bottom: 18px; }
+  #gate input { width: 100%; padding: 10px 12px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; color: var(--text); font-size: 14px; text-align: center; }
+  #gate button { margin-top: 10px; width: 100%; padding: 10px; border: 0; border-radius: 8px;
+    background: var(--accent); color: #fff; font-size: 14px; cursor: pointer; font-weight: 600; }
+  #gate .err { color: var(--red); margin-top: 8px; font-size: 12px; min-height: 16px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  header h1 { font-size: 18px; font-weight: 600; }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700;
+    color: var(--green); letter-spacing: 1px; }
+  .live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 1.5s infinite; }
+  .live.off .dot { background: var(--muted); animation: none; }
+  .live.off { color: var(--muted); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+  .spacer { flex: 1; }
+  .updated { color: var(--muted); font-size: 12px; }
+  .updated:hover { color: var(--text); cursor: pointer; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tab { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border);
+    background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+  .tab.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  select { background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 999px; padding: 5px 10px; font-size: 12px; max-width: 260px; }
+  .feed { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 14px; }
+  .card { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px;
+    background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--border);
+    border-radius: 14px; transition: transform .15s, border-color .15s, box-shadow .15s; }
+  .card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+  .card.s-running { border-left-color: var(--amber); }
+  .card.s-success { border-left-color: var(--green); }
+  .card.s-failure { border-left-color: var(--red); }
+  .forge { font-size: 10px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: #609926;
+    border: 1px solid #609926; border-radius: 4px; padding: 0 4px; margin-right: 2px; }
+  .card .row { display: flex; align-items: center; gap: 14px; }
+  .pline { height: 5px; border-radius: 3px; background: var(--border); overflow: hidden; position: relative; }
+  .pline .fill { height: 100%; border-radius: 3px; }
+  .pline.run .fill { background: linear-gradient(90deg, #d29922, #e3b341); transition: width .6s; }
+  .pline.ok .fill { background: linear-gradient(90deg, #2ea043, #3fb950); width: 100%; }
+  .pline.bad .fill { background: linear-gradient(90deg, #da3633, #f85149); width: 100%; }
+  .pline.det .fill { position: absolute; top: 0; left: 0; width: 35%;
+    background: linear-gradient(90deg, transparent, var(--amber), transparent);
+    animation: slide 1.1s infinite linear; }
+  @keyframes slide { from { left: -35%; } to { left: 100%; } }
+  .card img.avatar { width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0; border: 2px solid var(--border); }
+  .status { width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
+  .status.success { background: var(--green); }
+  .status.failure { background: var(--red); box-shadow: 0 0 10px var(--red); }
+  .status.running, .status.in_progress, .status.queued { background: var(--amber); animation: pulse 1.2s infinite; box-shadow: 0 0 10px var(--amber); }
+  .status.cancelled { background: var(--muted); }
+  .main { flex: 1; min-width: 0; }
+  .main .wf { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .main .meta { color: var(--muted); font-size: 13px; margin-top: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .right { text-align: right; flex-shrink: 0; }
+  .right .state { font-size: 13px; font-weight: 700; letter-spacing: .5px; }
+  .right .state.success { color: var(--green); }
+  .right .state.failure { color: var(--red); }
+  .right .state.running, .right .state.in_progress, .right .state.queued { color: var(--amber); }
+  .right .state.cancelled { color: var(--muted); }
+  .right .time { color: var(--muted); font-size: 12px; margin-top: 3px; }
+  .banner { margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; font-size: 13px;
+    background: rgba(248,81,73,.12); border: 1px solid var(--red); color: var(--red); display: none; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+  #toast { position: fixed; bottom: 20px; right: 20px; max-width: 340px; padding: 12px 16px;
+    background: var(--red); color: #fff; border-radius: 10px; font-size: 13px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.5); display: none; z-index: 50; }
+  #back { display: none; margin-bottom: 14px; }
+  #back button { background: transparent; border: 1px solid var(--border); color: var(--text);
+    padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  .repo-title { font-size: 16px; font-weight: 700; margin-bottom: 12px; display: none; }
+  /* deploy steps */
+  .steps { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+  .steps .srow { display: flex; align-items: center; gap: 9px; padding: 3px 0; font-size: 12.5px; color: var(--muted); }
+  .steps .srow .sname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .steps .srow .stime { font-size: 11px; flex-shrink: 0; }
+  .steps .srow.cur { color: var(--text); font-weight: 600; }
+  .sdot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--border); }
+  .sdot.ok { background: var(--green); }
+  .sdot.bad { background: var(--red); }
+  .sdot.cur { background: var(--amber); box-shadow: 0 0 8px var(--amber); animation: pulse 1.1s infinite; }
+  .steps .more { color: var(--muted); font-size: 11px; padding-left: 17px; }
+  .stepbtn { background: transparent; border: 0; color: var(--accent); font-size: 12px;
+    cursor: pointer; padding: 4px 0 0; text-align: left; font-weight: 600; }
+  .demo { margin-bottom: 14px; padding: 9px 14px; border-radius: 10px; font-size: 13px;
+    background: rgba(0,159,172,.12); border: 1px solid var(--accent); color: var(--text); }
+  .demo a, footer a { color: var(--accent); font-weight: 600; }
+  .warn { margin-bottom: 14px; padding: 8px 14px; border-radius: 10px; font-size: 12.5px;
+    background: rgba(210,153,34,.1); border: 1px solid var(--amber); color: var(--amber); display: none; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 12px; text-align: center; }
+  .card { min-width: 0; }
+  @media (max-width: 520px) {
+    .feed { grid-template-columns: minmax(0, 1fr); }
+    .card { padding: 14px; gap: 10px; }
+    .card .row { gap: 10px; }
+    .card img.avatar { width: 32px; height: 32px; }
+    .filters select { max-width: 100%; flex: 1 1 100%; }
+  }
+  #installBtn { display: none; background: var(--accent); color: #fff; border: 0; border-radius: 8px;
+    padding: 6px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="gate" hidden>
+  <h1>&#128274; Deploy Watch</h1>
+  <p style="color:var(--muted);margin-bottom:14px">Enter this server's access code (the <code>ACCESS_CODE</code> you set when deploying).</p>
+  <input id="passcode" type="password" placeholder="Access code" autofocus>
+  <button id="unlock">Enter</button>
+  <div class="err" id="gateErr"></div>
+</div>
+<div class="wrap" id="app" hidden>
+  <header>
+    <h1>Deploy Watch</h1>
+    <span class="live off" id="live"><span class="dot"></span>LIVE</span>
+    <span class="spacer"></span>
+    <button id="installBtn">Install app</button>
+    <span class="updated" id="updated" title="Click to refresh now"></span>
+  </header>
+  <div class="demo" id="demo" hidden>Live demo with sample data — <a href="https://github.com/ehabmansour1/DeployWatch">get Deploy Watch for your own GitHub &amp; Gitea repos</a> (free, open source).</div>
+  <div class="banner" id="banner"></div>
+  <div class="warn" id="warn"></div>
+  <button id="back" onclick="goBack()">&#8592; All repos</button>
+  <div class="repo-title" id="repoTitle"></div>
+  <div class="filters" id="filters">
+    <button class="tab on" data-f="running">In Progress</button>
+    <button class="tab" data-f="all">All</button>
+    <button class="tab" data-f="failure">Failed</button>
+    <button class="tab" data-f="success">Succeeded</button>
+    <select id="repoSel"><option value="">All repos</option></select>
+  </div>
+  <div class="feed" id="feed"></div>
+  <footer><a href="https://github.com/ehabmansour1/DeployWatch" target="_blank" rel="noopener">Deploy Watch</a> · open source · <a href="https://github.com/ehabmansour1/DeployWatch#chrome-extension" target="_blank" rel="noopener">Chrome extension</a></footer>
+</div>
+<div id="toast"></div>
+<script>
+const API = "/api/deploys";
+const EMBED = new URLSearchParams(location.search).has("embed"); // ?embed: no demo banner / footer
+let code = localStorage.getItem("dw_code") || "";
+let state = { runs: [], repos: [], filter: "running", repo: "", view: "feed", seenFailures: new Set() };
+function $(id) { return document.getElementById(id); }
+function fmtAgo(iso) {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return Math.floor(s) + "s ago";
+  if (s < 3600) return Math.floor(s / 60) + "m ago";
+  if (s < 86400) return Math.floor(s / 3600) + "h ago";
+  return Math.floor(s / 86400) + "d ago";
+}
+function runState(r) {
+  if (r.status === "in_progress" || r.status === "queued") return "running";
+  if (r.conclusion === "success") return "success";
+  if (r.conclusion === "failure") return "failure";
+  return "cancelled";
+}
+function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function fmtDur(s) {
+  s = Math.max(0, Math.round(s));
+  if (s < 60) return s + "s";
+  if (s < 3600) return Math.floor(s / 60) + "m " + (s % 60) + "s";
+  return Math.floor(s / 3600) + "h " + Math.floor((s % 3600) / 60) + "m";
+}
+function runDuration(r) {
+  return Math.max(0, (new Date(r.updated).getTime() - new Date(r.created).getTime()) / 1000);
+}
+// per-workflow median duration (seconds) from completed runs in the current snapshot
+function medians() {
+  const byKey = {};
+  for (const r of state.runs) {
+    if (r.status !== "completed") continue;
+    const k = r.repo + "#" + r.name;
+    (byKey[k] = byKey[k] || []).push(runDuration(r));
+  }
+  const out = {};
+  for (const k in byKey) {
+    const arr = byKey[k].sort((a, b) => a - b);
+    out[k] = arr[Math.floor(arr.length / 2)];
+  }
+  return out;
+}
+function card(r, med) {
+  const st = runState(r);
+  const label = { running: r.status === "queued" ? "QUEUED" : "RUNNING",
+                  success: "SUCCESS", failure: "FAILED", cancelled: (r.conclusion || "").toUpperCase() }[st];
+  let line, elapsed;
+  if (st === "running") {
+    elapsed = runDuration(r);
+    const m = med[r.repo + "#" + r.name];
+    const pct = m ? Math.min(96, (elapsed / m) * 100) : 0;
+    line = `<div class="pline ${m ? "run" : "det"}"><div class="fill" style="width:${pct}%"></div></div>`;
+  } else if (st === "success") {
+    elapsed = runDuration(r);
+    line = `<div class="pline ok"><div class="fill"></div></div>`;
+  } else if (st === "failure") {
+    elapsed = runDuration(r);
+    line = `<div class="pline bad"><div class="fill"></div></div>`;
+  } else {
+    line = `<div class="pline"><div class="fill" style="width:0"></div></div>`;
+  }
+  return `<a class="card s-${st}" href="${esc(r.url)}" target="_blank" rel="noopener">
+    <div class="row">
+      <span class="status ${st}"></span>
+      <img class="avatar" src="${esc(r.avatar || '')}" alt="" onerror="this.style.visibility='hidden'">
+      <div class="main">
+        <div class="wf">${esc(r.name)}</div>
+        <div class="meta">${r.forge === "gitea" ? '<span class="forge">gitea</span> ' : ""}${esc(r.repo)} &middot; <b>${esc(r.branch || "-")}</b> &middot; ${esc(r.sha)}</div>
+      </div>
+      <div class="right">
+        <div class="state ${st}">${label}</div>
+        <div class="time">${st === "running" ? fmtDur(elapsed) + " elapsed" : fmtDur(elapsed || runDuration(r))}</div>
+      </div>
+    </div>
+    ${line}
+    ${st === "running" ? `<button class="stepbtn" data-run="${r.id}">${expanded.has(r.id) ? "Hide steps" : "Show steps"} &middot; ${r.title ? esc(r.title) : ""}</button>` : ""}
+    ${st === "running" && expanded.has(r.id) ? `<div class="steps" id="steps-${r.id}"><div class="more">Loading steps…</div></div>` : ""}
+  </a>`;
+}
+function render() {
+  const f = $("feed");
+  let runs = state.runs;
+  if (state.filter === "running") {
+    const cutoff = Date.now() - 5 * 60 * 1000;
+    runs = runs.filter(r => runState(r) === "running" ||
+      (runState(r) === "failure" && new Date(r.updated || r.created).getTime() >= cutoff));
+  }
+  if (state.filter === "failure") runs = runs.filter(r => runState(r) === "failure");
+  if (state.filter === "success") runs = runs.filter(r => runState(r) === "success");
+  const med = medians();
+  f.innerHTML = runs.length ? runs.map(r => card(r, med)).join("") : `<div class="empty">Nothing here yet</div>`;
+  // refresh steps of expanded running cards after re-render
+  for (const id of expanded) {
+    const run = state.runs.find(r => r.id === id && runState(r) === "running");
+    if (run) loadSteps(run);
+  }
+  $("updated").textContent = "updated " + fmtAgo(state.updated);
+  const sel = $("repoSel");
+  if (sel.options.length === 1 && state.repos.length) {
+    for (const r of state.repos) {
+      const o = document.createElement("option");
+      o.value = r.name; o.textContent = r.name;
+      sel.appendChild(o);
+    }
+  }
+}
+async function api(url) {
+  const res = await fetch(url, { headers: { "X-Access-Code": code } });
+  if (res.status === 401) { localStorage.removeItem("dw_code"); location.reload(); throw new Error("unauthorized"); }
+  if (!res.ok) throw new Error("API " + res.status);
+  return res.json();
+}
+function checkFailures(prev, now) {
+  for (const r of now) {
+    const key = r.repo + "#" + r.id;
+    if (runState(r) === "failure" && !state.seenFailures.has(key)) {
+      state.seenFailures.add(key);
+      if (prev.length && prev.find(p => p.repo === r.repo && p.id === r.id && runState(p) === "running")) {
+        const msg = "FAILED: " + r.name + " — " + r.repo + " (" + r.branch + ")";
+        toast(msg);
+        beep();
+        // native notification (works when tab is in background)
+        try {
+          if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+            const n = new Notification("🔴 Deploy FAILED", {
+              body: r.name + " | " + r.repo + " (" + r.branch + ")",
+              tag: "dw-" + r.id,
+            });
+            n.onclick = () => { window.focus(); window.open(r.url, "_blank"); n.close(); };
+          }
+        } catch {}
+      }
+    }
+  }
+}
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.style.display = "block";
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.style.display = "none", 6000);
+}
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(); const g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    o.frequency.value = 880; g.gain.value = 0.08;
+    o.start();
+    setTimeout(() => { o.frequency.value = 440; }, 180);
+    setTimeout(() => { o.stop(); ctx.close(); }, 400);
+  } catch {}
+}
+
+// ---- deploy steps ----
+const expanded = new Set(); // run ids with steps shown
+let stepTimer = null;
+function stepDot(s) {
+  if (s.status === "completed")
+    return s.conclusion === "success" ? "ok" : s.conclusion === "failure" ? "bad" : "";
+  if (s.status === "in_progress") return "cur";
+  return "";
+}
+function stepTime(s) {
+  if (s.started && s.completed)
+    return fmtDur((new Date(s.completed) - new Date(s.started)) / 1000);
+  if (s.started) return fmtDur((Date.now() - new Date(s.started)) / 1000) + " …";
+  return "";
+}
+function renderSteps(runId, steps) {
+  const el = document.getElementById("steps-" + runId);
+  if (!el) return;
+  if (!steps || !steps.length) {
+    el.innerHTML = '<div class="more">No step data yet…</div>';
+    return;
+  }
+  const curIdx = steps.findIndex(s => s.status === "in_progress");
+  const show = curIdx === -1 ? steps : steps.filter((s, i) => i <= curIdx);
+  const hidden = steps.length - show.length;
+  let html = "";
+  for (const s of show) {
+    const cls = stepDot(s);
+    html += '<div class="srow ' + (cls === "cur" ? "cur" : "") + '">' +
+      '<span class="sdot ' + cls + '"></span>' +
+      '<span class="sname">' + esc(s.name) + '</span>' +
+      '<span class="stime">' + stepTime(s) + '</span>' +
+      '</div>';
+  }
+  if (hidden > 0) html += '<div class="more">+ ' + hidden + ' pending steps</div>';
+  el.innerHTML = html;
+}
+async function loadSteps(run) {
+  try {
+    const res = await fetch(`/api/steps?repo=${encodeURIComponent(run.repo)}&run=${run.id}&forge=${run.forge || "github"}`,
+      { headers: { "X-Access-Code": code } });
+    if (!res.ok) throw new Error("steps " + res.status);
+    const data = await res.json();
+    renderSteps(run.id, data.steps || []);
+  } catch {
+    const el = document.getElementById("steps-" + run.id);
+    if (el) el.innerHTML = `<div class="more">Couldn't load steps</div>`;
+  }
+}
+function ensureStepPolling() {
+  // poll steps for all expanded running cards every 10s
+  if (stepTimer) clearInterval(stepTimer);
+  stepTimer = setInterval(() => {
+    for (const id of expanded) {
+      const run = state.runs.find(r => r.id === id && runState(r) === "running");
+      if (run) loadSteps(run);
+    }
+  }, 10000);
+}
+function apply(data) {
+  checkFailures(state.runs, data.runs);
+  state.runs = data.runs;
+  state.updated = data.updated;
+  if (data.repos) state.repos = data.repos;
+  $("demo").hidden = !data.demo || EMBED;
+  const errs = data.errors || [];
+  $("warn").style.display = errs.length ? "block" : "none";
+  $("warn").textContent = errs.length ? "Showing the last good data — " + errs.join(" · ") : "";
+  $("live").classList.remove("off");
+  $("banner").style.display = "none";
+  render();
+}
+async function tick() {
+  try {
+    const data = state.view === "repo"
+      ? await api(API + "?repo=" + encodeURIComponent(state.repo))
+      : await api(API);
+    apply(data);
+  } catch (e) {
+    $("live").classList.add("off");
+    $("banner").style.display = "block";
+    $("banner").textContent = "Connection problem — retrying… (" + e.message + ")";
+  }
+}
+
+// ---- live push over WebSocket where the host has one (Cloudflare), else polling every 15 s ----
+let ws = null, wsOk = false, wsEver = false, wsFails = 0, pollTimer = null;
+function connectWS() {
+  if (!wsEver && wsFails >= 2) return; // host has no WebSocket (e.g. Vercel): just poll
+  try {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    ws = new WebSocket(proto + "//" + location.host + "/ws?code=" + encodeURIComponent(code));
+    ws.onopen = () => { wsOk = true; wsEver = true; };
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if ((msg.type === "snapshot" || msg.type === "update") && state.view === "feed") apply(msg.data);
+      } catch {}
+    };
+    ws.onclose = () => { if (!wsOk) wsFails++; wsOk = false; setTimeout(connectWS, 3000); };
+    ws.onerror = () => { try { ws.close(); } catch {} };
+  } catch { wsOk = false; }
+}
+function goBack() {
+  state.view = "feed"; state.repo = "";
+  $("back").style.display = "none";
+  $("repoTitle").style.display = "none";
+  $("filters").style.display = "flex";
+  tick();
+}
+document.addEventListener("click", (e) => {
+  const sbtn = e.target.closest(".stepbtn");
+  if (sbtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    const id = Number(sbtn.dataset.run);
+    if (expanded.has(id)) expanded.delete(id); else expanded.add(id);
+    render();
+    const run = state.runs.find(r => r.id === id);
+    if (run && expanded.has(id)) { loadSteps(run); ensureStepPolling(); }
+    return;
+  }
+});
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(() => { if (!wsOk || state.view === "repo") tick(); }, 15000);
+}
+function openRepo(repo) {
+  state.view = "repo"; state.repo = repo; state.seenFailures = new Set();
+  $("back").style.display = "block";
+  $("repoTitle").textContent = repo;
+  $("repoTitle").style.display = "block";
+  $("filters").style.display = "none";
+  tick();
+}
+function setFilter(f) {
+  const tab = document.querySelector('.tab[data-f="' + f + '"]');
+  if (!tab) return;
+  document.querySelectorAll(".tab").forEach(x => x.classList.remove("on"));
+  tab.classList.add("on");
+  state.filter = f;
+  if (location.hash.slice(1) !== f) history.replaceState(null, "", f === "running" ? location.pathname : "#" + f);
+  render();
+}
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => setFilter(t.dataset.f)));
+// #all, #failure, #success open that tab directly (shareable)
+if (["all", "failure", "success"].includes(location.hash.slice(1))) state.filter = location.hash.slice(1);
+document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.f === state.filter));
+$("repoSel").addEventListener("change", (e) => {
+  const v = e.target.value;
+  if (v) openRepo(v); else if (state.view === "repo") goBack();
+});
+$("updated").addEventListener("click", tick);
+async function tryCode(c) {
+  try {
+    const res = await fetch(API, { headers: { "X-Access-Code": c } });
+    if (!res.ok) throw new Error();
+    return true;
+  } catch { return false; }
+}
+if (EMBED) document.querySelector("footer").hidden = true;
+async function boot() {
+  if (!(await tryCode(code))) { // demo servers accept any code, even none
+    $("gate").hidden = false;
+    $("unlock").onclick = async () => {
+      const c = $("passcode").value;
+      if (await tryCode(c)) {
+        code = c; localStorage.setItem("dw_code", c);
+        $("gate").hidden = true; $("app").hidden = false;
+        try { if (typeof Notification !== "undefined" && Notification.permission === "default") Notification.requestPermission(); } catch {}
+        await tick();
+        connectWS();
+        startPolling();
+      } else $("gateErr").textContent = "Wrong code";
+    };
+    $("passcode").addEventListener("keydown", e => { if (e.key === "Enter") $("unlock").click(); });
+    return;
+  }
+  $("app").hidden = false;
+  await tick();
+  connectWS();
+  startPolling();
+}
+// ---- PWA install ----
+let deferredPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  const b = $("installBtn");
+  if (b && !$("app").hidden && !EMBED) b.style.display = "inline-block";
+});
+$("installBtn").addEventListener("click", async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  $("installBtn").style.display = "none";
+});
+window.addEventListener("appinstalled", () => { $("installBtn").style.display = "none"; });
+
+boot();
+</script>
+</body>
+</html>

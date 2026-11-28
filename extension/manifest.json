@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Deploy Watch — GitHub Actions & Gitea deploy alerts",
+  "short_name": "Deploy Watch",
+  "version": "1.0.0",
+  "description": "See running GitHub Actions and Gitea / Forgejo Actions deploys on a toolbar badge, with a notification when a deploy fails.",
+  "homepage_url": "https://github.com/ehabmansour1/DeployWatch",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Deploy Watch",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "alarms",
+    "notifications",
+    "storage"
+  ]
+}

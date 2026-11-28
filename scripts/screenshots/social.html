@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- Social preview (1280x640) and Chrome Web Store tile, composed from docs/images. Used by shoot.mjs. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  body { background: radial-gradient(circle at 75% 40%, #12303a 0%, #0d1117 60%); color: #e6edf3;
+    font-family: "Segoe UI", system-ui, sans-serif; display: flex; align-items: center; gap: 56px; padding: 0 72px; box-sizing: border-box; }
+  .text { flex: 1; }
+  .logo { display: flex; align-items: center; gap: 16px; margin-bottom: 26px; }
+  .logo img { width: 64px; height: 64px; border-radius: 14px; }
+  .logo span { font-size: 40px; font-weight: 700; letter-spacing: -.5px; }
+  h1 { font-size: 46px; line-height: 1.12; margin: 0 0 22px; font-weight: 700; letter-spacing: -.6px; }
+  h1 em { font-style: normal; color: #2fc6d3; }
+  p { font-size: 22px; color: #9aa7b4; margin: 0 0 26px; line-height: 1.4; }
+  .chips { display: flex; gap: 10px; flex-wrap: wrap; }
+  .chips b { font-size: 15px; padding: 6px 14px; border-radius: 999px; border: 1px solid #30363d; color: #c9d1d9; font-weight: 600; }
+  .shot { width: 440px; border-radius: 18px; box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 0 1px #30363d; }
+</style>
+</head>
+<body>
+  <div class="text">
+    <div class="logo"><img src="../../public/icon-192.png" alt=""><span>Deploy Watch</span></div>
+    <h1>Every deploy, <em>live</em>.<br>Alerts the moment one fails.</h1>
+    <p>GitHub Actions &amp; Gitea Actions in one dashboard and a Chrome extension. Open source, self-hosted on Vercel or Cloudflare.</p>
+    <div class="chips"><b>GitHub Actions</b><b>Gitea</b><b>Chrome extension</b><b>Free &amp; MIT</b></div>
+  </div>
+  <img class="shot" src="../../docs/images/extension-popup.png" alt="">
+</body>
+</html>

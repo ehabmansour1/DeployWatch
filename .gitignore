@@ -1,0 +1,9 @@
+.vercel
+.wrangler
+node_modules
+.env*
+!.env.example
+*.zip
+
+.vercel
+.env*

@@ -1,0 +1,24 @@
+# Cloudflare Workers deployment (optional — Vercel is the default, see README).
+# Secrets: wrangler secret put ACCESS_CODE / GITHUB_TOKEN / GITEA_TOKEN
+name = "deploy-watch"
+main = "cloudflare/worker.js"
+compatibility_date = "2026-09-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/ws"]
+
+[[durable_objects.bindings]]
+name = "POLLER"
+class_name = "Poller"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Poller"]
+
+[vars]
+# GITEA_URL = "https://git.example.com"
+# GITHUB_OWNERS = "my-org,my-user"
+# GITEA_OWNERS = "my-org"
+# WATCH_PATTERN = "deploy"

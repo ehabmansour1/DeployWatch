@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<div id="gate" hidden>
+  <h1>&#128274; Deploy Watch</h1>
+  <p>Connect to your Deploy Watch server — the URL where you deployed it and its access code.</p>
+  <input id="server" type="url" placeholder="https://your-deploy-watch.vercel.app" spellcheck="false">
+  <input id="passcode" type="password" placeholder="Access code">
+  <button id="unlock">Enter</button>
+  <div class="err" id="gateErr"></div>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <h1>Deploy Watch</h1>
+    <span class="live off" id="live"><span class="dot"></span>LIVE</span>
+    <span class="spacer"></span>
+    <span class="updated" id="updated" title="Refresh now"></span>
+    <button class="icon" id="gear" title="Settings">&#9881;</button>
+  </header>
+
+  <div id="settings" hidden>
+    <label><input type="checkbox" id="notifyFailure"> Notify when a deploy fails</label>
+    <label><input type="checkbox" id="notifySuccess"> Notify when a deploy succeeds</label>
+    <button class="link" id="logout">Change server or access code</button>
+  </div>
+
+  <div class="banner" id="banner"></div>
+  <div class="filters">
+    <button class="tab on" data-f="running">In Progress</button>
+    <button class="tab" data-f="all">All</button>
+    <button class="tab" data-f="failure">Failed</button>
+    <button class="tab" data-f="success">Succeeded</button>
+    <select id="repoSel"><option value="">All repos</option></select>
+  </div>
+  <div class="feed" id="feed"></div>
+  <footer><a id="open" href="#" target="_blank">Open full dashboard &#8599;</a></footer>
+</div>
+<script src="common.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
